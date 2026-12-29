@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>联力 LANCOOL 216 白色整机 — 3D 实时交互预览</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23eef3f8' stroke='%230ea5e9' stroke-width='3'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg-panel: rgba(14, 17, 24, 0.78);
+      --border-panel: rgba(255, 255, 255, 0.12);
+      --text-main: #eef2f8;
+      --text-muted: #98a4b8;
+      --accent-warm: #ff7a1a;
+      --accent-warm-glow: rgba(255, 122, 26, 0.45);
+      --accent-off: #475569;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #05070a;
+      color: var(--text-main);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+    }
+    #canvas-wrap:active { cursor: grabbing; }
+    #canvas-wrap.pointer { cursor: pointer; }
+
+    .hud-top-left {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      padding: 12px 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 12px;
+      backdrop-filter: blur(12px);
+      pointer-events: none;
+      max-width: 390px;
+    }
+    .hud-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-off);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .status-dot.on {
+      background: #ff9f2e;
+      box-shadow: 0 0 10px #ff7a1a, 0 0 18px rgba(255, 122, 26, 0.7);
+    }
+    .hud-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .hud-panel {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 268px;
+      padding: 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 14px;
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .power-btn {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: linear-gradient(135deg, #1e2430, #131822);
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: all 0.22s ease;
+    }
+    .power-btn:hover {
+      border-color: rgba(255, 160, 80, 0.6);
+      transform: translateY(-1px);
+    }
+    .power-btn.on {
+      background: linear-gradient(135deg, #ff5e14, #ffb020);
+      color: #140a02;
+      border-color: rgba(255, 210, 140, 0.8);
+      box-shadow: 0 0 22px var(--accent-warm-glow);
+    }
+    .power-icon {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+    }
+
+    .section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .btn-row.three {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .chip-btn {
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .chip-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .chip-btn.active {
+      background: rgba(255, 132, 36, 0.24);
+      border-color: rgba(255, 148, 56, 0.72);
+      color: #ffd7b3;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #ff8c24;
+      cursor: pointer;
+    }
+
+    .hud-bottom {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 999px;
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .hud-bottom strong { color: var(--text-main); font-weight: 500; }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #06080c;
+      z-index: 20;
+      transition: opacity 0.35s ease;
+    }
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .spinner {
+      width: 34px;
+      height: 34px;
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-top-color: #ff8c24;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #load-text { font-size: 13px; color: var(--text-muted); }
+
+    #hover-tip {
+      position: fixed;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(12, 15, 22, 0.9);
+      border: 1px solid rgba(255, 160, 72, 0.55);
+      color: #ffdfb8;
+      font-size: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s;
+      z-index: 15;
+    }
+
+    #btn-panel-toggle {
+      display: none;
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 16;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 160, 72, 0.55);
+      background: rgba(14, 17, 24, 0.9);
+      color: #eef2f8;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (max-width: 768px) {
+      .hud-top-left {
+        top: 12px;
+        left: 12px;
+        right: 92px;
+        max-width: none;
+        padding: 8px 12px;
+        background: rgba(14, 17, 24, 0.88);
+        backdrop-filter: none;
+      }
+      .hud-title { font-size: 13px; }
+      .hud-sub { font-size: 10px; line-height: 1.35; }
+      #btn-panel-toggle { display: inline-flex; align-items: center; gap: 4px; }
+      .hud-panel {
+        top: 52px;
+        right: 12px;
+        width: 248px;
+        max-height: calc(100vh - 110px);
+        overflow-y: auto;
+        background: rgba(14, 17, 24, 0.92);
+        backdrop-filter: none;
+        transition: opacity 0.18s ease, transform 0.18s ease;
+      }
+      .hud-panel.collapsed {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(-8px);
+      }
+      .hud-bottom {
+        bottom: 12px;
+        font-size: 11px;
+        padding: 6px 12px;
+        background: rgba(14, 17, 24, 0.88);
+        backdrop-filter: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div id="load-text">正在加载 L216 白色整机 3D 模型…</div>
+  </div>
+
+  <div id="hover-tip">点击顶部电源键开关机</div>
+
+  <div class="hud-top-left">
+    <div class="hud-title">
+      <span id="status-dot" class="status-dot"></span>
+      <span>Lian Li LANCOOL 216 White</span>
+    </div>
+    <div class="hud-sub">
+      Ryzen 7 9800X3D · ROG B850-G 小吹雪 · RTX 5070 冰猎鹰 12G<br />VK DL125 White · 金百达星刃 DDR5 32G · 海韵 GX-850 White
+    </div>
+  </div>
+
+  <button id="btn-panel-toggle" type="button">控制面板</button>
+
+  <div id="hud-panel" class="hud-panel">
+    <button id="btn-power" class="power-btn" type="button">
+      <svg class="power-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <path d="M12 2v9" />
+        <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+      </svg>
+      <span id="power-label">按下电源开机</span>
+    </button>
+
+    <div>
+      <div class="section-label"><span>环境与外观</span></div>
+      <div class="btn-row">
+        <button id="btn-darkroom" class="chip-btn" type="button">暗室模式</button>
+        <button id="btn-studio" class="chip-btn active" type="button">棚拍常亮</button>
+        <button id="btn-glass" class="chip-btn active" type="button">侧透玻璃：装</button>
+        <button id="btn-autorotate" class="chip-btn" type="button">自动旋转：关</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label"><span>前扇灯效</span></div>
+      <div class="btn-row three">
+        <button class="chip-btn active" data-rgb="white_static" type="button">纯白常亮</button>
+        <button class="chip-btn" data-rgb="white_breathe" type="button">纯白呼吸</button>
+        <button class="chip-btn" data-rgb="rainbow" type="button">彩虹幻彩</button>
+      </div>
+    </div>
+
+    <div class="slider-group">
+      <div class="section-label"><span>灯光亮度</span><span id="val-glow">100%</span></div>
+      <input id="slider-glow" type="range" min="30" max="220" value="100" />
+    </div>
+
+    <div class="slider-group">
+      <div class="section-label"><span>风扇转速</span><span id="val-rpm">正常</span></div>
+      <input id="slider-rpm" type="range" min="0" max="200" value="100" />
+    </div>
+
+    <div>
+      <div class="section-label"><span>快捷视角</span></div>
+      <div class="btn-row three">
+        <button class="chip-btn active" data-cam="hero" type="button">3/4 经典</button>
+        <button class="chip-btn" data-cam="front" type="button">正前网孔</button>
+        <button class="chip-btn" data-cam="interior" type="button">内部硬件</button>
+        <button class="chip-btn" data-cam="gpu" type="button">显卡特写</button>
+        <button class="chip-btn" data-cam="topio" type="button">顶部 I/O</button>
+        <button class="chip-btn" data-cam="rear" type="button">背面接口</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud-bottom" class="hud-bottom">
+    <strong>左键拖动</strong> 旋转 · <strong>滚轮</strong> 缩放 · <strong>右键拖动</strong> 平移 · <strong>点击电源键 / 空格</strong> 开关机
+  </div>
+
+  <script type="module">
+    import * as THREE from './vendor/three.module.min.js';
+    import { OrbitControls } from './vendor/OrbitControls.js';
+    import { GLTFLoader } from './vendor/GLTFLoader.js';
+    import { DRACOLoader } from './vendor/DRACOLoader.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const loadingEl = document.getElementById('loading');
+    const loadTextEl = document.getElementById('load-text');
+    const statusDot = document.getElementById('status-dot');
+    const btnPower = document.getElementById('btn-power');
+    const powerLabel = document.getElementById('power-label');
+    const btnDarkroom = document.getElementById('btn-darkroom');
+    const btnStudio = document.getElementById('btn-studio');
+    const btnGlass = document.getElementById('btn-glass');
+    const btnAutoRotate = document.getElementById('btn-autorotate');
+    const sliderGlow = document.getElementById('slider-glow');
+    const valGlow = document.getElementById('val-glow');
+    const sliderRpm = document.getElementById('slider-rpm');
+    const valRpm = document.getElementById('val-rpm');
+    const hoverTip = document.getElementById('hover-tip');
+    const hudPanel = document.getElementById('hud-panel');
+    const btnPanelToggle = document.getElementById('btn-panel-toggle');
+    const hudBottom = document.getElementById('hud-bottom');
+
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent) || window.innerWidth <= 820;
+    if (isMobile) {
+      hudPanel.classList.add('collapsed');
+      hudBottom.innerHTML = '<strong>单指拖动</strong> 旋转 · <strong>双指</strong> 缩放 · <strong>点电源键</strong> 开关机';
+    }
+    btnPanelToggle.addEventListener('click', () => {
+      const collapsed = hudPanel.classList.toggle('collapsed');
+      btnPanelToggle.textContent = collapsed ? '控制面板' : '收起面板';
+    });
+
+    const state = {
+      powerOn: true,
+      powerLevel: 1.0,
+      fanLevel: 1.0,
+      darkroom: false,
+      glassVisible: true,
+      autoRotate: false,
+      rgbMode: 'white_static',
+      glowScale: 1.0,
+      rpmScale: 1.0,
+    };
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    wrap.appendChild(renderer.domElement);
+
+    const DARK_BG = new THREE.Color().setRGB(0.008, 0.010, 0.014);
+    const STUDIO_BG = new THREE.Color().setRGB(0.045, 0.048, 0.055);
+    const DARK_FLOOR_COLOR = new THREE.Color(0x020304);
+    const STUDIO_FLOOR_COLOR = new THREE.Color(0x0e1218);
+    const scene = new THREE.Scene();
+    scene.background = DARK_BG.clone();
+    scene.fog = new THREE.FogExp2(DARK_BG.getHex(), 0.16);
+
+    function createSoftboxTexture(r = 1.0, g = 1.0, b = 1.0, power = 1.6) {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(size, size);
+      for (let y = 0; y < size; y++) {
+        const ny = (y / (size - 1)) * 2 - 1;
+        for (let x = 0; x < size; x++) {
+          const nx = (x / (size - 1)) * 2 - 1;
+          const d = Math.min(1, Math.hypot(nx, ny));
+          const falloff = Math.pow(1 - d * d, power);
+          const idx = (y * size + x) * 4;
+          img.data[idx] = Math.round(Math.min(255, r * falloff * 255));
+          img.data[idx + 1] = Math.round(Math.min(255, g * falloff * 255));
+          img.data[idx + 2] = Math.round(Math.min(255, b * falloff * 255));
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createCustomEnvMap(pmremGen, mode) {
+      const envScene = new THREE.Scene();
+      const disposables = [];
+      const boxGeo = new THREE.BoxGeometry(10, 10, 10);
+      disposables.push(boxGeo);
+      const roomColor = mode === 'dark'
+        ? new THREE.Color().setRGB(0.006, 0.008, 0.012)
+        : new THREE.Color().setRGB(0.050, 0.056, 0.068);
+      const roomMat = new THREE.MeshBasicMaterial({ color: roomColor, side: THREE.BackSide });
+      disposables.push(roomMat);
+      envScene.add(new THREE.Mesh(boxGeo, roomMat));
+
+      const panelGeo = new THREE.PlaneGeometry(1, 1);
+      disposables.push(panelGeo);
+      const softTex = createSoftboxTexture(1, 1, 1, mode === 'dark' ? 1.8 : 1.35);
+      disposables.push(softTex);
+
+      const addPanel = (pos, scale, colorRGB, intensity) => {
+        const c = new THREE.Color().setRGB(colorRGB[0] * intensity, colorRGB[1] * intensity, colorRGB[2] * intensity);
+        const m = new THREE.MeshBasicMaterial({ color: c, map: softTex, side: THREE.DoubleSide });
+        disposables.push(m);
+        const mesh = new THREE.Mesh(panelGeo, m);
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        mesh.scale.set(scale[0], scale[1], 1);
+        mesh.lookAt(0, 0, 0);
+        envScene.add(mesh);
+      };
+
+      if (mode === 'dark') {
+        addPanel([-0.2, 4.4, 0.4], [5.2, 1.1], [0.92, 0.96, 1.0], 0.55);
+        addPanel([2.4, 2.0, -3.4], [2.4, 4.2], [0.62, 0.80, 1.0], 1.15);
+        addPanel([-3.6, 1.6, 1.8], [1.6, 3.0], [1.0, 0.92, 0.82], 0.25);
+        addPanel([0.0, 0.8, 4.2], [2.6, 1.8], [0.75, 0.85, 1.0], 0.06);
+      } else {
+        addPanel([0.0, 4.3, 0.2], [6.4, 2.6], [0.96, 0.98, 1.0], 2.1);
+        addPanel([-3.8, 2.1, 2.0], [3.0, 4.2], [1.0, 0.93, 0.84], 2.8);
+        addPanel([3.4, 1.8, -2.8], [2.2, 4.6], [0.68, 0.82, 1.0], 2.4);
+        addPanel([0.2, 1.2, 4.2], [3.6, 2.4], [0.82, 0.90, 1.0], 0.85);
+      }
+
+      const rt = pmremGen.fromScene(envScene, 0.02);
+      disposables.forEach((d) => d.dispose());
+      return rt.texture;
+    }
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    let envDark = createCustomEnvMap(pmrem, 'dark');
+    let envStudio = createCustomEnvMap(pmrem, 'studio');
+    scene.environment = envDark;
+    scene.environmentIntensity = 0.36;
+
+    const HDRI_URLS = {
+      dark: './env_dark_rgbm.png?v=1',
+      studio: './env_studio_rgbm.png?v=1',
+    };
+    const hdriReady = { dark: false, studio: false };
+
+    function loadRgbMTextureToEnv(url, maxRange, onReady) {
+      const texLoader = new THREE.TextureLoader();
+      texLoader.load(
+        url,
+        (srcTex) => {
+          srcTex.colorSpace = THREE.NoColorSpace;
+          srcTex.minFilter = THREE.LinearFilter;
+          srcTex.magFilter = THREE.LinearFilter;
+          srcTex.generateMipmaps = false;
+          srcTex.premultiplyAlpha = false;
+          srcTex.needsUpdate = true;
+
+          const w = srcTex.image?.width || 512;
+          const h = srcTex.image?.height || 256;
+          const hdrRT = new THREE.WebGLRenderTarget(w, h, {
+            type: THREE.HalfFloatType,
+            format: THREE.RGBAFormat,
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
+            depthBuffer: false,
+            stencilBuffer: false,
+          });
+          hdrRT.texture.mapping = THREE.EquirectangularReflectionMapping;
+
+          const decGeo = new THREE.BufferGeometry();
+          decGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+          decGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 2, 0, 0, 2]), 2));
+          const decMat = new THREE.ShaderMaterial({
+            uniforms: {
+              tRgbM: { value: srcTex },
+              uMaxRange: { value: maxRange },
+            },
+            vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+            fragmentShader: `
+uniform sampler2D tRgbM;
+uniform float uMaxRange;
+varying vec2 vUv;
+void main() {
+  vec4 m = texture2D(tRgbM, vUv);
+  vec3 hdr = m.rgb * (m.a * uMaxRange);
+  gl_FragColor = vec4(clamp(hdr, vec3(0.0), vec3(24.0)), 1.0);
+}`,
+            toneMapped: false,
+            depthTest: false,
+            depthWrite: false,
+          });
+          const decScene = new THREE.Scene();
+          const decCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+          decScene.add(new THREE.Mesh(decGeo, decMat));
+
+          const prevTarget = renderer.getRenderTarget();
+          renderer.setRenderTarget(hdrRT);
+          renderer.render(decScene, decCam);
+          renderer.setRenderTarget(prevTarget);
+
+          const pmremRT = pmrem.fromEquirectangular(hdrRT.texture);
+          srcTex.dispose();
+          hdrRT.dispose();
+          decGeo.dispose();
+          decMat.dispose();
+          onReady(pmremRT.texture);
+        },
+        undefined,
+        () => {}
+      );
+    }
+
+    loadRgbMTextureToEnv(HDRI_URLS.dark, 16.0, (tex) => {
+      const old = envDark;
+      envDark = tex;
+      hdriReady.dark = true;
+      if (state.darkroom) scene.environment = envDark;
+      old.dispose();
+    });
+    loadRgbMTextureToEnv(HDRI_URLS.studio, 16.0, (tex) => {
+      const old = envStudio;
+      envStudio = tex;
+      hdriReady.studio = true;
+      if (!state.darkroom) scene.environment = envStudio;
+      old.dispose();
+    });
+
+    const CAM_PRESETS = {
+      hero: { pos: [-0.86, 0.40, 0.80], target: [0.0, 0.25, 0.0] },
+      front: { pos: [0.0, 0.25, 1.05], target: [0.0, 0.25, 0.24] },
+      interior: { pos: [-0.62, 0.31, 0.12], target: [0.0, 0.30, -0.06] },
+gpu: { pos: [-0.43, 0.235, 0.09], target: [-0.051, 0.22, -0.092] },
+      topio: { pos: [-0.24, 0.62, 0.42], target: [0.0, 0.47, 0.12] },
+      rear: { pos: [-0.46, 0.34, -0.80], target: [0.0, 0.28, -0.18] },
+    };
+
+    function getResponsiveFov(w, h) {
+      const aspect = w / Math.max(1, h);
+      if (aspect >= 0.85) return 40;
+      const refHalfTan = Math.tan(THREE.MathUtils.degToRad(20)) * 0.85;
+      return Math.min(66, THREE.MathUtils.radToDeg(2 * Math.atan(refHalfTan / Math.max(aspect, 0.45))));
+    }
+
+    const camera = new THREE.PerspectiveCamera(getResponsiveFov(window.innerWidth, window.innerHeight), window.innerWidth / window.innerHeight, 0.02, 30);
+    camera.position.set(...CAM_PRESETS.hero.pos);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 0.25;
+    controls.maxDistance = 3.2;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.target.set(...CAM_PRESETS.hero.target);
+    controls.update();
+
+    // Studio floor with radial edge fade + soft contact AO patch (chassis sits on Y = 0)
+    function createFloorFadeTexture() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.49);
+      g.addColorStop(0.0, '#ffffff');
+      g.addColorStop(0.45, '#e8e8e8');
+      g.addColorStop(0.75, '#555555');
+      g.addColorStop(1.0, '#000000');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.NoColorSpace;
+      return tex;
+    }
+
+    function createContactAOTexture() {
+      const w = 256;
+      const h = 384;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.save();
+      ctx.scale(1, h / w);
+      const g = ctx.createRadialGradient(w / 2, w / 2, w * 0.08, w / 2, w / 2, w * 0.48);
+      g.addColorStop(0.0, 'rgba(0,0,0,0.88)');
+      g.addColorStop(0.48, 'rgba(0,0,0,0.58)');
+      g.addColorStop(0.78, 'rgba(0,0,0,0.18)');
+      g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, w);
+      ctx.restore();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const floorGeo = new THREE.CircleGeometry(3.4, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: DARK_FLOOR_COLOR.clone(),
+      roughness: 0.35,
+      metalness: 0.32,
+      alphaMap: createFloorFadeTexture(),
+      transparent: true,
+      opacity: 0.85,
+      envMapIntensity: 0.28,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0.0, -0.002, 0.0);
+    floor.receiveShadow = true;
+    floor.renderOrder = -1;
+    scene.add(floor);
+
+    const aoGeo = new THREE.PlaneGeometry(0.42, 0.72);
+    const aoMat = new THREE.MeshBasicMaterial({
+      map: createContactAOTexture(),
+      transparent: true,
+      opacity: 0.76,
+      depthWrite: false,
+    });
+    const contactAO = new THREE.Mesh(aoGeo, aoMat);
+    contactAO.rotation.x = -Math.PI / 2;
+    contactAO.position.set(0.0, -0.0005, 0.0);
+    contactAO.renderOrder = 0;
+    scene.add(contactAO);
+
+    // Scene lights (centered around L216 center ~(0, 0.25, 0))
+    const keyLight = new THREE.DirectionalLight(0xfff7ef, 0.16);
+    keyLight.position.set(-1.90, 1.20, 0.95);
+    keyLight.castShadow = true;
+    const shadowSize = isMobile ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+    keyLight.shadow.camera.left = -0.58;
+    keyLight.shadow.camera.right = 0.58;
+    keyLight.shadow.camera.top = 0.60;
+    keyLight.shadow.camera.bottom = -0.52;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 7.0;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.012;
+    keyLight.shadow.camera.updateProjectionMatrix();
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xd6e4ff, 0.06);
+    fillLight.position.set(1.25, 0.85, -1.25);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xb8d4ff, 2.2);
+    rimLight.position.set(0.60, 1.38, -1.40);
+    scene.add(rimLight);
+
+    const topLight = new THREE.PointLight(0xdce8ff, 0.85, 3.2, 1.6);
+    topLight.position.set(-0.15, 1.10, 0.05);
+    scene.add(topLight);
+
+    // Dynamic powered-on PC lights (Blender -Y front maps to Three.js +Z)
+    const frontUpperGlow = new THREE.PointLight(0xf6f9ff, 0.0, 0.92, 2.0);
+    frontUpperGlow.position.set(0.0, 0.342, 0.24);
+    scene.add(frontUpperGlow);
+
+    const frontLowerGlow = new THREE.PointLight(0xf6f9ff, 0.0, 0.92, 2.0);
+    frontLowerGlow.position.set(0.0, 0.182, 0.24);
+    scene.add(frontLowerGlow);
+
+    const frontInnerGlow = new THREE.PointLight(0xf6f9ff, 0.0, 0.76, 2.0);
+    frontInnerGlow.position.set(0.0, 0.262, 0.12);
+    scene.add(frontInnerGlow);
+
+    const gpuGlow = new THREE.PointLight(0x28b8ff, 0.0, 0.62, 2.0);
+    gpuGlow.position.set(-0.045, 0.29, -0.07);
+    scene.add(gpuGlow);
+
+    const rogGlow = new THREE.PointLight(0x1498e8, 0.0, 0.54, 2.0);
+    rogGlow.position.set(0.02, 0.37, -0.04);
+    scene.add(rogGlow);
+
+    function createPerforatedTexture(cellsX, cellsY, openRatio = 0.58, shape = 'roundrect') {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#000000';
+
+      if (shape === 'hex') {
+        const radius = size * Math.sqrt(openRatio / 2.598) * 0.88;
+        const drawHex = (cx, cy, r) => {
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 3) * i + Math.PI / 6;
+            const px = cx + Math.cos(ang) * r;
+            const py = cy + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawHex(size * 0.5, size * 0.5, radius);
+        drawHex(0, 0, radius);
+        drawHex(size, 0, radius);
+        drawHex(0, size, radius);
+        drawHex(size, size, radius);
+      } else {
+        const holeSize = size * Math.sqrt(Math.max(0.05, Math.min(0.92, openRatio)));
+        const pad = (size - holeSize) * 0.5;
+        const rad = holeSize * 0.22;
+        ctx.beginPath();
+        ctx.roundRect(pad, pad, holeSize, holeSize, rad);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.repeat.set(cellsX, cellsY);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    const frontMeshAlpha = createPerforatedTexture(72, 176, 0.78, 'roundrect');
+    const sideMeshAlpha = createPerforatedTexture(64, 18, 0.62, 'roundrect');
+    const topMeshAlpha = createPerforatedTexture(75, 110, 0.60, 'roundrect');
+
+    // Procedural micro-detail profiles (local coordinates, no UV/tangent required)
+    const PROFILE_DEFS = {
+      powder_blk: { key: 'powder_blk', scale: 155.0, stretch: [1.0, 1.0, 1.0], roughVar: 0.06, colorVar: 0.05, metalVar: 0.01, envInt: 0.95 },
+      powder_stl: { key: 'powder_stl', scale: 150.0, stretch: [1.0, 1.0, 1.0], roughVar: 0.055, colorVar: 0.045, metalVar: 0.02, envInt: 1.0 },
+      brush_y_alu: { key: 'brush_y_alu', scale: 210.0, stretch: [1.0, 14.0, 1.0], roughVar: 0.045, colorVar: 0.05, metalVar: 0.02, envInt: 1.48 },
+      brush_y_gs: { key: 'brush_y_gs', scale: 220.0, stretch: [1.0, 12.0, 1.0], roughVar: 0.038, colorVar: 0.04, metalVar: 0.02, envInt: 1.50 },
+      brush_y_ts: { key: 'brush_y_ts', scale: 195.0, stretch: [1.0, 10.0, 1.0], roughVar: 0.04, colorVar: 0.04, metalVar: 0.02, envInt: 1.38 },
+      brush_y_rg: { key: 'brush_y_rg', scale: 205.0, stretch: [1.0, 11.0, 1.0], roughVar: 0.04, colorVar: 0.04, metalVar: 0.02, envInt: 1.35 },
+      brush_z_ad: { key: 'brush_z_ad', scale: 210.0, stretch: [1.0, 1.0, 14.0], roughVar: 0.042, colorVar: 0.045, metalVar: 0.02, envInt: 1.40 },
+      brush_z_as: { key: 'brush_z_as', scale: 215.0, stretch: [1.0, 1.0, 12.0], roughVar: 0.038, colorVar: 0.04, metalVar: 0.02, envInt: 1.48 },
+      braid: { key: 'braid', scale: 360.0, stretch: [1.0, 1.0, 1.0], roughVar: 0.05, colorVar: 0.075, metalVar: 0.0, envInt: 0.72, braid: true },
+      rubber: { key: 'rubber', scale: 190.0, stretch: [1.0, 1.0, 1.0], roughVar: 0.05, colorVar: 0.04, metalVar: 0.0, envInt: 0.65 },
+      fan_gpu: { key: 'fan_gpu', scale: 240.0, stretch: [1.0, 1.0, 1.0], roughVar: 0.03, colorVar: 0.025, metalVar: 0.0, envInt: 0.85 },
+    };
+
+    const DETAIL_PROFILES = {
+      MAT_L216_WhitePaint: PROFILE_DEFS.powder_stl,
+      MAT_L216_WhiteSatin: PROFILE_DEFS.powder_stl,
+      MAT_L216_WhiteRubber: PROFILE_DEFS.rubber,
+      MAT_Cable_WhiteBraid: PROFILE_DEFS.braid,
+      MAT_Cable_Black: PROFILE_DEFS.rubber,
+      MAT_AluminumSilver: PROFILE_DEFS.brush_z_as,
+      MAT_AluminumBrushed: PROFILE_DEFS.brush_y_alu,
+      MAT_AluminumDark: PROFILE_DEFS.brush_z_ad,
+      MAT_GPU_Silver: PROFILE_DEFS.brush_y_gs,
+      MAT_ROG_SilverArmor: PROFILE_DEFS.brush_y_ts,
+      MAT_ROG_WhiteArmor: PROFILE_DEFS.powder_stl,
+      MAT_RAM_BlackMetal: PROFILE_DEFS.brush_y_rg,
+      MAT_RAM_WhiteMetal: PROFILE_DEFS.brush_y_ts,
+      MAT_RAM_WhitePattern: PROFILE_DEFS.powder_stl,
+      MAT_PSU_White: PROFILE_DEFS.powder_stl,
+      MAT_GPU_White: PROFILE_DEFS.powder_stl,
+      MAT_DL125_White: PROFILE_DEFS.powder_stl,
+      MAT_Fan_WhiteBlade: PROFILE_DEFS.fan_gpu,
+      MAT_Fan_WhiteFrame: PROFILE_DEFS.fan_gpu,
+      MAT_Fan_SilverHub: PROFILE_DEFS.brush_z_as,
+      MAT_L216_ScrewSteel: PROFILE_DEFS.brush_z_as,
+      MAT_L216_BlackMetal: PROFILE_DEFS.powder_blk,
+      MAT_L216_BlackPlastic: PROFILE_DEFS.powder_blk,
+    };
+
+    const patchedMaterials = new Set();
+
+    function applyProceduralDetail(material, profile) {
+      if (!material || !profile || patchedMaterials.has(material.uuid)) return;
+      patchedMaterials.add(material.uuid);
+      if (profile.envInt !== undefined) {
+        material.envMapIntensity = profile.envInt;
+      }
+      material.customProgramCacheKey = () => `l216_detail_${profile.key}`;
+      material.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\nvarying vec3 vL216LocalPos;`)
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>\nvL216LocalPos = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`
+          );
+
+        const noiseFn = `
+varying vec3 vL216LocalPos;
+float l216Hash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float l216Noise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(l216Hash(i + vec3(0.0,0.0,0.0)), l216Hash(i + vec3(1.0,0.0,0.0)), f.x),
+        mix(l216Hash(i + vec3(0.0,1.0,0.0)), l216Hash(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+    mix(mix(l216Hash(i + vec3(0.0,0.0,1.0)), l216Hash(i + vec3(1.0,0.0,1.0)), f.x),
+        mix(l216Hash(i + vec3(0.0,1.0,1.0)), l216Hash(i + vec3(1.0,1.0,1.0)), f.x), f.y),
+    f.z
+  );
+}
+`;
+        const sx = profile.stretch[0].toFixed(2);
+        const sy = profile.stretch[1].toFixed(2);
+        const sz = profile.stretch[2].toFixed(2);
+        const sc = profile.scale.toFixed(2);
+        const rVar = profile.roughVar.toFixed(4);
+        const cVar = profile.colorVar.toFixed(4);
+        const mVar = profile.metalVar.toFixed(4);
+
+        const sampleCode = profile.braid
+          ? `float l216Sig = (sin((vL216LocalPos.x + vL216LocalPos.z) * ${sc}) * sin((vL216LocalPos.y - vL216LocalPos.z) * ${sc})) * 0.5 + (l216Noise(vL216LocalPos * 220.0) - 0.5) * 0.45;`
+          : isMobile
+            ? `vec3 l216P = vL216LocalPos * vec3(${sx}, ${sy}, ${sz}) * ${sc};
+float l216Sig = l216Noise(l216P) - 0.5;`
+            : `vec3 l216P = vL216LocalPos * vec3(${sx}, ${sy}, ${sz}) * ${sc};
+float l216Sig = (l216Noise(l216P) * 0.65 + l216Noise(l216P * 2.13) * 0.35) - 0.5;`;
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\n${noiseFn}`)
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>\n${sampleCode}\ndiffuseColor.rgb *= (1.0 + l216Sig * ${cVar});`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + l216Sig * ${rVar}, 0.04, 0.98);`
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>\nmetalnessFactor = clamp(metalnessFactor + l216Sig * ${mVar}, 0.0, 1.0);`
+          );
+      };
+      material.needsUpdate = true;
+    }
+
+    const glassCache = new Map();
+    function getOrCreatePhysicalGlass(oldMat, kind) {
+      const key = `${oldMat.uuid}_${kind}`;
+      if (glassCache.has(key)) return glassCache.get(key);
+      const phys = new THREE.MeshPhysicalMaterial({
+        name: oldMat.name || kind,
+        color: oldMat.color ? oldMat.color.clone() : new THREE.Color(0xe6f0f5),
+        emissive: oldMat.emissive ? oldMat.emissive.clone() : new THREE.Color(0x000000),
+        roughness: 0.055,
+        metalness: 0.04,
+        ior: 1.52,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.032,
+        envMapIntensity: 1.15,
+        transparent: true,
+        opacity: 0.095,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      phys.customProgramCacheKey = () => `l216_glass_${kind}`;
+      phys.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `float l216Ndv = clamp(abs(dot(normalize(normal), normalize(geometryViewDir))), 0.0, 1.0);
+float l216Fres = pow(1.0 - l216Ndv, 4.0);
+diffuseColor.a = clamp(diffuseColor.a + l216Fres * 0.20, 0.0, 0.42);
+#include <opaque_fragment>`
+        );
+      };
+      glassCache.set(key, phys);
+      return phys;
+    }
+
+    // Pure-offline Dual-Kawase HDR Bloom / Fog Glow
+    function createBloomPipeline(glRenderer) {
+      const hasFloat = glRenderer.capabilities.isWebGL2 &&
+        (glRenderer.extensions.has('EXT_color_buffer_float') || glRenderer.extensions.has('EXT_color_buffer_half_float'));
+      if (!hasFloat) return null;
+
+      try {
+        const makeRT = (w, h, hasDepth) => new THREE.WebGLRenderTarget(
+          Math.max(2, w),
+          Math.max(2, h),
+          {
+            type: THREE.HalfFloatType,
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
+            format: THREE.RGBAFormat,
+            depthBuffer: hasDepth,
+            stencilBuffer: false,
+          }
+        );
+
+        const quadGeo = new THREE.BufferGeometry();
+        quadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+          -1, -1, 0,  3, -1, 0,  -1, 3, 0,
+        ]), 3));
+        quadGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
+          0, 0,  2, 0,  0, 2,
+        ]), 2));
+        const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        const quadScene = new THREE.Scene();
+
+        const baseVert = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+        const sanitizeGLSL = `
+vec3 l216SanitizeHDR(vec3 v, float maxVal) {
+  if (any(notEqual(v, v)) || any(greaterThan(abs(v), vec3(60000.0)))) {
+    return vec3(0.0);
+  }
+  return clamp(v, vec3(0.0), vec3(maxVal));
+}
+`;
+
+        const extractMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tInput: { value: null },
+            uThreshold: { value: 0.88 },
+            uKnee: { value: 0.25 },
+          },
+          vertexShader: baseVert,
+          fragmentShader: `
+uniform sampler2D tInput;
+uniform float uThreshold;
+uniform float uKnee;
+varying vec2 vUv;
+${sanitizeGLSL}
+void main() {
+  vec3 c = l216SanitizeHDR(texture2D(tInput, vUv).rgb, 24.0);
+  float br = max(max(c.r, c.g), max(c.b, 0.0001));
+  float knee = max(uKnee, 0.0001);
+  float soft = clamp(br - uThreshold + knee, 0.0, 2.0 * knee);
+  soft = soft * soft / (4.0 * knee);
+  float contrib = clamp(max(soft, br - uThreshold) / br, 0.0, 8.0);
+  gl_FragColor = vec4(clamp(c * contrib, vec3(0.0), vec3(16.0)), 1.0);
+}`,
+          toneMapped: false,
+          depthTest: false,
+          depthWrite: false,
+        });
+
+        const downMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tInput: { value: null },
+            uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
+          },
+          vertexShader: baseVert,
+          fragmentShader: `
+uniform sampler2D tInput;
+uniform vec2 uTexel;
+varying vec2 vUv;
+${sanitizeGLSL}
+void main() {
+  vec3 sum = l216SanitizeHDR(texture2D(tInput, vUv).rgb, 24.0) * 4.0;
+  sum += l216SanitizeHDR(texture2D(tInput, vUv - uTexel).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + uTexel).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(uTexel.x, -uTexel.y)).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(-uTexel.x, uTexel.y)).rgb, 24.0);
+  gl_FragColor = vec4(l216SanitizeHDR(sum * 0.125, 24.0), 1.0);
+}`,
+          toneMapped: false,
+          depthTest: false,
+          depthWrite: false,
+        });
+
+        const upMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tInput: { value: null },
+            uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
+          },
+          vertexShader: baseVert,
+          fragmentShader: `
+uniform sampler2D tInput;
+uniform vec2 uTexel;
+varying vec2 vUv;
+${sanitizeGLSL}
+void main() {
+  vec2 h = uTexel;
+  vec3 sum = l216SanitizeHDR(texture2D(tInput, vUv + vec2(-h.x * 2.0, 0.0)).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(-h.x, h.y)).rgb, 24.0) * 2.0;
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(0.0, h.y * 2.0)).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(h.x, h.y)).rgb, 24.0) * 2.0;
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(h.x * 2.0, 0.0)).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(h.x, -h.y)).rgb, 24.0) * 2.0;
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(0.0, -h.y * 2.0)).rgb, 24.0);
+  sum += l216SanitizeHDR(texture2D(tInput, vUv + vec2(-h.x, -h.y)).rgb, 24.0) * 2.0;
+  gl_FragColor = vec4(l216SanitizeHDR(sum / 12.0, 24.0), 1.0);
+}`,
+          toneMapped: false,
+          depthTest: false,
+          depthWrite: false,
+        });
+
+        const compositeMat = new THREE.ShaderMaterial({
+          uniforms: {
+            tScene: { value: null },
+            tBloom: { value: null },
+            uStrength: { value: 0.28 },
+          },
+          vertexShader: baseVert,
+          fragmentShader: `
+uniform sampler2D tScene;
+uniform sampler2D tBloom;
+uniform float uStrength;
+varying vec2 vUv;
+${sanitizeGLSL}
+void main() {
+  vec3 baseCol = l216SanitizeHDR(texture2D(tScene, vUv).rgb, 64.0);
+  vec3 bloomCol = l216SanitizeHDR(texture2D(tBloom, vUv).rgb, 12.0);
+  gl_FragColor = vec4(baseCol + bloomCol * max(uStrength, 0.0), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+          toneMapped: true,
+          depthTest: false,
+          depthWrite: false,
+        });
+
+        const quadMesh = new THREE.Mesh(quadGeo, extractMat);
+        quadMesh.frustumCulled = false;
+        quadScene.add(quadMesh);
+
+        const levels = isMobile ? 4 : 5;
+        let sceneRT = null;
+        let downRTs = [];
+        let upRTs = [];
+
+        const sizeVec = new THREE.Vector2();
+        const resize = () => {
+          glRenderer.getDrawingBufferSize(sizeVec);
+          const w = Math.max(2, Math.floor(sizeVec.x));
+          const h = Math.max(2, Math.floor(sizeVec.y));
+          if (sceneRT) sceneRT.dispose();
+          downRTs.forEach((rt) => rt.dispose());
+          upRTs.forEach((rt) => rt.dispose());
+          sceneRT = makeRT(w, h, true);
+          if (glRenderer.capabilities.isWebGL2) {
+            const targetSamples = isMobile ? 2 : 4;
+            sceneRT.samples = Math.min(targetSamples, glRenderer.capabilities.maxSamples || targetSamples);
+          }
+          downRTs = [];
+          upRTs = [];
+          let lw = w;
+          let lh = h;
+          for (let i = 0; i < levels; i++) {
+            lw = Math.max(2, lw >> 1);
+            lh = Math.max(2, lh >> 1);
+            downRTs.push(makeRT(lw, lh, false));
+            upRTs.push(makeRT(lw, lh, false));
+          }
+        };
+        resize();
+
+        const render = (targetScene, targetCam, threshold, strength) => {
+          const prevTarget = glRenderer.getRenderTarget();
+          const prevTone = glRenderer.toneMapping;
+          const prevColorSpace = glRenderer.outputColorSpace;
+
+          glRenderer.setRenderTarget(sceneRT);
+          glRenderer.clear();
+          glRenderer.render(targetScene, targetCam);
+
+          extractMat.uniforms.tInput.value = sceneRT.texture;
+          extractMat.uniforms.uThreshold.value = threshold;
+          quadMesh.material = extractMat;
+          glRenderer.setRenderTarget(downRTs[0]);
+          glRenderer.render(quadScene, quadCam);
+
+          quadMesh.material = downMat;
+          for (let i = 1; i < levels; i++) {
+            const src = downRTs[i - 1];
+            downMat.uniforms.tInput.value = src.texture;
+            downMat.uniforms.uTexel.value.set(1.0 / src.width, 1.0 / src.height);
+            glRenderer.setRenderTarget(downRTs[i]);
+            glRenderer.render(quadScene, quadCam);
+          }
+
+          quadMesh.material = upMat;
+          let prevUp = downRTs[levels - 1];
+          for (let i = levels - 2; i >= 0; i--) {
+            upMat.uniforms.tInput.value = prevUp.texture;
+            upMat.uniforms.uTexel.value.set(1.0 / prevUp.width, 1.0 / prevUp.height);
+            glRenderer.setRenderTarget(upRTs[i]);
+            glRenderer.render(quadScene, quadCam);
+            prevUp = upRTs[i];
+          }
+
+          glRenderer.toneMapping = prevTone;
+          glRenderer.outputColorSpace = prevColorSpace;
+          compositeMat.uniforms.tScene.value = sceneRT.texture;
+          compositeMat.uniforms.tBloom.value = prevUp.texture;
+          compositeMat.uniforms.uStrength.value = strength;
+          quadMesh.material = compositeMat;
+          glRenderer.setRenderTarget(prevTarget);
+          glRenderer.render(quadScene, quadCam);
+        };
+
+        return { render, resize };
+      } catch (err) {
+        console.warn('Bloom pipeline unavailable, falling back to direct render:', err);
+        return null;
+      }
+    }
+
+    const bloom = createBloomPipeline(renderer);
+
+    const rotors = [];
+    const powerTargets = [];
+    const emissiveMats = new Map();
+    let glassObj = null;
+    let pcRoot = null;
+
+    const EMISSIVE_CONFIG = {
+      MAT_L216_ARGB_Gradient: { color: new THREE.Color(0xf6f9ff), intensity: 8.0, argb: 'ring' },
+      MAT_L216_ARGB_Cyan: { color: new THREE.Color(0xf6f9ff), intensity: 8.5, argb: 'red' },
+      MAT_L216_ARGB_Blue: { color: new THREE.Color(0xf6f9ff), intensity: 8.5, argb: 'orange' },
+      MAT_L216_ARGB_Magenta: { color: new THREE.Color(0xf6f9ff), intensity: 8.5, argb: 'yellow' },
+      MAT_L216_ARGB_Warm: { color: new THREE.Color(0xf6f9ff), intensity: 8.5, argb: 'ring' },
+      MAT_L216_BladeLED: { color: new THREE.Color(0xf6f9ff), intensity: 6.5, argb: 'ring' },
+      MAT_ROG_BlueEmission: { color: new THREE.Color(0x1498e8), intensity: 2.0, argb: null },
+      MAT_DL125_CyanEmission: { color: new THREE.Color(0x06c8ff), intensity: 3.2, argb: null },
+      MAT_GPU_CyanEmission: { color: new THREE.Color(0x18c4ff), intensity: 3.0, argb: 'gpu' },
+    };
+
+    const POWER_TARGET_NAMES = new Set([
+      'L216_Chassis_IO_Power',
+      'L216_Chassis_IO_Power_Rim',
+      'L216_PSU_PowerSwitch',
+    ]);
+
+    let camAnim = null;
+    function flyToPreset(key) {
+      const preset = CAM_PRESETS[key];
+      if (!preset) return;
+      camAnim = {
+        t: 0,
+        fromPos: camera.position.clone(),
+        toPos: new THREE.Vector3(...preset.pos),
+        fromTarget: controls.target.clone(),
+        toTarget: new THREE.Vector3(...preset.target),
+      };
+      document.querySelectorAll('[data-cam]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cam === key);
+      });
+    }
+
+    function syncUI() {
+      statusDot.classList.toggle('on', state.powerOn);
+      btnPower.classList.toggle('on', state.powerOn);
+      powerLabel.textContent = state.powerOn ? '已开机（点击关机）' : '已关机（点击开机）';
+      btnDarkroom.classList.toggle('active', state.darkroom);
+      btnStudio.classList.toggle('active', !state.darkroom);
+      btnGlass.classList.toggle('active', state.glassVisible);
+      btnGlass.textContent = state.glassVisible ? '侧透玻璃：装' : '侧透玻璃：拆';
+      btnAutoRotate.classList.toggle('active', state.autoRotate);
+      btnAutoRotate.textContent = state.autoRotate ? '自动旋转：开' : '自动旋转：关';
+      controls.autoRotate = state.autoRotate;
+      controls.autoRotateSpeed = 1.1;
+      if (glassObj) glassObj.visible = state.glassVisible;
+    }
+
+    function togglePower() {
+      state.powerOn = !state.powerOn;
+      syncUI();
+    }
+
+    btnPower.addEventListener('click', togglePower);
+    btnDarkroom.addEventListener('click', () => { state.darkroom = true; syncUI(); });
+    btnStudio.addEventListener('click', () => { state.darkroom = false; syncUI(); });
+    btnGlass.addEventListener('click', () => { state.glassVisible = !state.glassVisible; syncUI(); });
+    btnAutoRotate.addEventListener('click', () => { state.autoRotate = !state.autoRotate; syncUI(); });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !e.repeat) {
+        const tag = e.target && e.target.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') {
+          e.preventDefault();
+          togglePower();
+        }
+      }
+    });
+
+    document.querySelectorAll('[data-rgb]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.rgbMode = btn.dataset.rgb;
+        document.querySelectorAll('[data-rgb]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    document.querySelectorAll('[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => flyToPreset(btn.dataset.cam));
+    });
+
+    sliderGlow.addEventListener('input', () => {
+      state.glowScale = Number(sliderGlow.value) / 100;
+      valGlow.textContent = `${sliderGlow.value}%`;
+    });
+
+    sliderRpm.addEventListener('input', () => {
+      const v = Number(sliderRpm.value);
+      state.rpmScale = v / 100;
+      valRpm.textContent = v === 0 ? '停转' : v < 70 ? '静音' : v <= 130 ? '正常' : '满载';
+    });
+
+    // Raycaster for clicking the 3D top I/O power button or rear PSU rocker switch
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = null;
+
+    function hitPowerButton(clientX, clientY) {
+      if (!powerTargets.length) return null;
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(powerTargets, true);
+      return hits.length > 0 ? hits[0].object : null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      camAnim = null;
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const hit = hitPowerButton(e.clientX, e.clientY);
+      wrap.classList.toggle('pointer', Boolean(hit));
+      if (hit) {
+        hoverTip.style.opacity = '1';
+        hoverTip.style.left = `${e.clientX + 14}px`;
+        hoverTip.style.top = `${e.clientY - 12}px`;
+        const isPsu = hit.name === 'L216_PSU_PowerSwitch';
+        const label = isPsu ? '电源开关' : '顶部电源键';
+        hoverTip.textContent = state.powerOn ? `点击${label}：关机` : `点击${label}：开机`;
+      } else {
+        hoverTip.style.opacity = '0';
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!downPos) return;
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      downPos = null;
+      if (dist < 6 && hitPowerButton(e.clientX, e.clientY)) {
+        togglePower();
+      }
+    });
+
+    // Load GLB
+    const loader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('./vendor/draco/');
+    loader.setDRACOLoader(dracoLoader);
+    loader.load(
+      './l216_pc.glb?v=2',
+      (gltf) => {
+        pcRoot = gltf.scene;
+        scene.add(pcRoot);
+
+        pcRoot.traverse((obj) => {
+          if (obj.name.endsWith('_Rotor')) {
+            const hand = Number(obj.userData?.hand ?? 1);
+            const isFront = obj.name.includes('Front');
+            const isGpu = obj.name.includes('GPU');
+            rotors.push({
+              obj,
+              dir: hand >= 0 ? 1 : -1,
+              baseSpeed: isFront ? 5.2 : isGpu ? 10.5 : 8.2,
+            });
+          }
+          if (obj.name === 'L216_Chassis_SideGlass') {
+            glassObj = obj;
+          }
+          if (POWER_TARGET_NAMES.has(obj.name)) {
+            powerTargets.push(obj);
+          }
+
+          if (obj.isMesh && obj.material) {
+            const isArray = Array.isArray(obj.material);
+            const mats = isArray ? obj.material : [obj.material];
+            const updated = mats.map((mat) => {
+              const mname = mat.name || '';
+              if (mname === 'MAT_L216_Glass') {
+                return getOrCreatePhysicalGlass(mat, mname);
+              }
+              if (mname === 'MAT_L216_FrontMesh') {
+                mat.transparent = false;
+                mat.alphaMap = frontMeshAlpha;
+                mat.alphaTest = 0.30;
+                mat.alphaToCoverage = true;
+                mat.opacity = 1.0;
+                mat.roughness = 0.42;
+                mat.metalness = 0.16;
+                mat.envMapIntensity = 1.0;
+                mat.side = THREE.DoubleSide;
+                mat.needsUpdate = true;
+              } else if (mname === 'MAT_L216_SideMesh') {
+                mat.transparent = false;
+                mat.alphaMap = sideMeshAlpha;
+                mat.alphaTest = 0.36;
+                mat.alphaToCoverage = true;
+                mat.opacity = 1.0;
+                mat.roughness = 0.44;
+                mat.metalness = 0.16;
+                mat.envMapIntensity = 1.0;
+                mat.side = THREE.DoubleSide;
+                mat.needsUpdate = true;
+              } else if (mname === 'MAT_L216_TopMesh') {
+                mat.transparent = false;
+                mat.alphaMap = topMeshAlpha;
+                mat.alphaTest = 0.36;
+                mat.alphaToCoverage = true;
+                mat.opacity = 1.0;
+                mat.roughness = 0.42;
+                mat.metalness = 0.14;
+                mat.envMapIntensity = 1.0;
+                mat.side = THREE.DoubleSide;
+                mat.needsUpdate = true;
+              } else if (mname === 'MAT_L216_WhiteMesh' || mname === 'MAT_PSU_GrilleWhite') {
+                mat.transparent = false;
+                mat.alphaMap = topMeshAlpha;
+                mat.alphaTest = 0.36;
+                mat.alphaToCoverage = true;
+                mat.opacity = 1.0;
+                mat.roughness = 0.42;
+                mat.metalness = 0.14;
+                mat.side = THREE.DoubleSide;
+                mat.needsUpdate = true;
+              }
+              if (mat.aoMap) {
+                mat.aoMapIntensity = 0.92;
+              }
+              if (EMISSIVE_CONFIG[mname]) {
+                emissiveMats.set(mname, mat);
+              } else if (DETAIL_PROFILES[mname]) {
+if (mname === 'MAT_Fan_WhiteBlade') {
+mat.transmission = 0;
+mat.thickness = 0;
+mat.transparent = false;
+mat.opacity = 1.0;
+}
+                applyProceduralDetail(mat, DETAIL_PROFILES[mname]);
+              }
+              return mat;
+            });
+            obj.material = isArray ? updated : updated[0];
+            if (obj.name !== 'L216_Chassis_SideGlass' && !obj.name.includes('Mesh')) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          }
+        });
+
+        syncUI();
+        renderer.shadowMap.needsUpdate = true;
+        loadingEl.classList.add('hidden');
+      },
+      (xhr) => {
+        if (xhr.total) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          loadTextEl.textContent = `正在加载 L216 白色整机 3D 模型… ${pct}%`;
+        }
+      },
+      (err) => {
+        console.error(err);
+        loadTextEl.textContent = '模型加载失败，请确认通过本地 HTTP 服务打开本页面。';
+      }
+    );
+
+    function updateEnvironment(dt) {
+      const k = Math.min(1, dt * 6);
+      const targetBg = state.darkroom ? DARK_BG : STUDIO_BG;
+      scene.background.lerp(targetBg, k);
+      scene.fog.color.copy(scene.background);
+
+      const targetEnvTex = state.darkroom ? envDark : envStudio;
+      if (scene.environment !== targetEnvTex) {
+        scene.environment = targetEnvTex;
+      }
+      const targetEnv = state.darkroom ? (hdriReady.dark ? 0.36 : 0.14) : (hdriReady.studio ? 1.30 : 0.95);
+      scene.environmentIntensity += (targetEnv - scene.environmentIntensity) * k;
+
+      const targetKey = state.darkroom ? 0.10 : 1.40;
+      const targetFill = state.darkroom ? 0.03 : 0.28;
+      const targetRim = state.darkroom ? 1.40 : 1.18;
+      const targetTop = state.darkroom ? 0.34 : 0.85;
+      const targetExp = state.darkroom ? 1.10 : 0.92;
+      const targetAo = state.darkroom ? 0.72 : 0.58;
+      const targetFloorCol = state.darkroom ? DARK_FLOOR_COLOR : STUDIO_FLOOR_COLOR;
+      const targetFloorEnv = state.darkroom ? 0.12 : 0.95;
+      const targetFloorOp = state.darkroom ? 0.72 : 1.0;
+
+      keyLight.intensity += (targetKey - keyLight.intensity) * k;
+      fillLight.intensity += (targetFill - fillLight.intensity) * k;
+      rimLight.intensity += (targetRim - rimLight.intensity) * k;
+      topLight.intensity += (targetTop - topLight.intensity) * k;
+      renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * k;
+      aoMat.opacity += (targetAo - aoMat.opacity) * k;
+      floorMat.color.lerp(targetFloorCol, k);
+      floorMat.envMapIntensity += (targetFloorEnv - floorMat.envMapIntensity) * k;
+      floorMat.opacity += (targetFloorOp - floorMat.opacity) * k;
+    }
+
+    function updatePowerAndRgb(elapsed, dt) {
+      const targetPwr = state.powerOn ? 1.0 : 0.0;
+      state.powerLevel += (targetPwr - state.powerLevel) * Math.min(1, dt * (state.powerOn ? 5.5 : 4.0));
+      state.fanLevel += (targetPwr - state.fanLevel) * Math.min(1, dt * (state.powerOn ? 1.8 : 1.1));
+
+      const p = state.powerLevel;
+      const g = state.glowScale;
+      const breathe = state.rgbMode === 'white_breathe'
+        ? 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(elapsed * (2 * Math.PI / 4.0)))
+        : 1.0;
+
+      emissiveMats.forEach((mat, mname) => {
+        const cfg = EMISSIVE_CONFIG[mname];
+        if (!cfg) return;
+        let intensity = cfg.intensity * p * g;
+
+        if (cfg.argb === 'red' || cfg.argb === 'orange' || cfg.argb === 'yellow' || cfg.argb === 'ring') {
+          if (state.rgbMode === 'rainbow') {
+            const offset = cfg.argb === 'red' ? 0.0 : cfg.argb === 'orange' ? 0.25 : cfg.argb === 'yellow' ? 0.5 : 0.75;
+            mat.emissive.setHSL((elapsed * 0.14 + offset) % 1.0, 0.95, 0.52);
+          } else {
+            mat.emissive.copy(cfg.color);
+            if (state.rgbMode === 'white_breathe') {
+              intensity *= breathe;
+            }
+          }
+        } else if (cfg.argb === 'gpu') {
+          if (state.rgbMode === 'rainbow') {
+            mat.emissive.setHSL((elapsed * 0.12 + 0.55) % 1.0, 0.95, 0.52);
+          } else {
+            const shift = 0.5 + 0.5 * Math.sin(elapsed * 1.4);
+            mat.emissive.setHSL(0.54 + 0.30 * shift, 0.95, 0.52);
+          }
+        } else {
+          mat.emissive.copy(cfg.color);
+        }
+
+        mat.emissiveIntensity = intensity;
+      });
+
+      if (state.rgbMode === 'rainbow') {
+        const h = (elapsed * 0.14) % 1.0;
+        frontUpperGlow.color.setHSL(h, 0.85, 0.62);
+        frontLowerGlow.color.setHSL((h + 0.03) % 1.0, 0.85, 0.62);
+        frontInnerGlow.color.copy(frontUpperGlow.color);
+      } else {
+        frontUpperGlow.color.setHex(0xf6f9ff);
+        frontLowerGlow.color.setHex(0xf6f9ff);
+        frontInnerGlow.color.setHex(0xf6f9ff);
+      }
+
+      const frontGain = state.darkroom ? 0.08 : 0.025;
+      const innerGain = state.darkroom ? 0.05 : 0.015;
+      const gpuGain = state.darkroom ? 0.038 : 0.0;
+      const rogGain = state.darkroom ? 0.026 : 0.0;
+      const glowMod = state.rgbMode === 'white_breathe' ? breathe : 1.0;
+
+      frontUpperGlow.intensity = frontGain * p * g * glowMod;
+      frontLowerGlow.intensity = frontGain * p * g * glowMod;
+      frontInnerGlow.intensity = innerGain * p * g * glowMod;
+      gpuGlow.intensity = gpuGain * p * g;
+      rogGlow.intensity = rogGain * p * g;
+
+      // Spin fans around local Y axis (Blender local +Z maps to glTF/Three.js +Y under export_yup=True)
+      const spinFactor = state.fanLevel * state.rpmScale;
+      if (spinFactor > 0.001) {
+        for (let i = 0; i < rotors.length; i++) {
+          const r = rotors[i];
+          r.obj.rotation.y += r.dir * r.baseSpeed * spinFactor * dt;
+        }
+      }
+    }
+
+    const clock = new THREE.Clock();
+    let pageHidden = document.hidden;
+    document.addEventListener('visibilitychange', () => {
+      pageHidden = document.hidden;
+      if (!pageHidden) clock.getDelta();
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (pageHidden) return;
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + dt * 2.4);
+        const ease = 1 - Math.pow(1 - camAnim.t, 3);
+        camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
+        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      updateEnvironment(dt);
+      updatePowerAndRgb(elapsed, dt);
+      controls.update();
+      if (bloom) {
+        const bloomThreshold = state.darkroom ? 0.95 : 1.00;
+        const bloomStrength = 0.18 * state.powerLevel;
+        bloom.render(scene, camera, bloomThreshold, bloomStrength);
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.fov = getResponsiveFov(window.innerWidth, window.innerHeight);
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (bloom) bloom.resize();
+    });
+
+    // Expose minimal debug hook for verification
+    window.__L216 = {
+      state,
+      togglePower,
+      flyToPreset,
+      hdriReady,
+      isMobile,
+      getDrawCalls: () => renderer.info.render.calls,
+      getRotorCount: () => rotors.length,
+      getPowerTargetCount: () => powerTargets.length,
+      getEmissiveCount: () => emissiveMats.size,
+      getGlassObj: () => glassObj,
+    };
+  </script>
+</body>
+</html>
